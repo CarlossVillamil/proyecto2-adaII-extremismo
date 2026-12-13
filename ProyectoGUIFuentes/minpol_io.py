@@ -226,8 +226,15 @@ def leer_dzn(ruta: str | os.PathLike, validar: bool = True) -> Instancia:
 # --------------------------------------------------------------------------
 # MiniZinc
 # --------------------------------------------------------------------------
+# Ruta elegida a mano por el usuario (la GUI la fija con un diálogo y se
+# recuerda mientras el programa esté abierto). None = buscar automáticamente.
+MINIZINC_RUTA: str | None = None
+
+
 def buscar_minizinc() -> str | None:
-    """Ruta al ejecutable minizinc (PATH o rutas de instalación típicas)."""
+    """Ruta al ejecutable minizinc (elegida por el usuario, PATH o rutas típicas)."""
+    if MINIZINC_RUTA and Path(MINIZINC_RUTA).is_file():
+        return MINIZINC_RUTA
     en_path = shutil.which("minizinc")
     if en_path:
         return en_path
@@ -247,7 +254,7 @@ def buscar_minizinc() -> str | None:
 
 @dataclass
 class Resultado:
-    estado: str                      # OPTIMO, FACTIBLE, INSATISFACTIBLE, DESCONOCIDO, ERROR
+    estado: str                      # OPTIMO, FACTIBLE, INSATISFACTIBLE, DESCONOCIDO, ERROR, CANCELADO
     polarizacion: float | None = None
     costo: float | None = None
     movimientos: int | None = None
@@ -310,17 +317,49 @@ def parse_salida(texto: str) -> Resultado:
 
 def resolver(inst: Instancia, solver: str = "highs", limite_s: float = 60,
              ruta_dzn: str | os.PathLike = DZN_SALIDA,
-             modelo: str | os.PathLike = MODELO) -> Resultado:
-    """Crea el .dzn, ejecuta Proyecto.mzn y devuelve el resultado ya interpretado."""
+             modelo: str | os.PathLike = MODELO, al_iniciar=None) -> Resultado:
+    """Crea el .dzn, ejecuta Proyecto.mzn y devuelve el resultado ya interpretado.
+    al_iniciar: ver ejecutar()."""
     errores = inst.validar()
     if errores:
         return Resultado(estado="ERROR", error="Datos inválidos:\n- " + "\n- ".join(errores))
     escribir_dzn(inst, ruta_dzn)
-    return ejecutar(ruta_dzn, solver, limite_s, modelo)
+    return ejecutar(ruta_dzn, solver, limite_s, modelo, al_iniciar=al_iniciar)
+
+
+def terminar(proc: subprocess.Popen) -> None:
+    """Detiene MiniZinc y los procesos del solver que haya lanzado (p. ej. fzn-gecode)."""
+    if proc.poll() is not None:
+        return
+    proc._minpol_cancelado = True          # marca para que ejecutar() sepa que fue a propósito
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                           capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            # MiniZinc puede lanzar el solver en otro grupo de procesos: matar descendientes
+            pids, pendientes = [], [proc.pid]
+            while pendientes:
+                pid = pendientes.pop()
+                pids.append(pid)
+                hijos = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True)
+                pendientes += [int(x) for x in hijos.stdout.split()]
+            for pid in reversed(pids):
+                try:
+                    os.kill(pid, 9)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+    if proc.poll() is None:
+        proc.kill()
 
 
 def ejecutar(ruta_dzn: str | os.PathLike, solver: str = "highs", limite_s: float = 60,
-             modelo: str | os.PathLike = MODELO) -> Resultado:
+             modelo: str | os.PathLike = MODELO, al_iniciar=None) -> Resultado:
+    """Ejecuta MiniZinc y espera el resultado.
+    al_iniciar(proc): función opcional que recibe el subprocess.Popen apenas arranca,
+    para poder cancelarlo desde otro hilo con terminar(proc)."""
     mzn = buscar_minizinc()
     if not mzn:
         return Resultado(estado="ERROR", error=(
@@ -328,18 +367,35 @@ def ejecutar(ruta_dzn: str | os.PathLike, solver: str = "highs", limite_s: float
             "y agregue la carpeta de minizinc al PATH."))
     cmd = [mzn, "--solver", solver, "-s", "--time-limit", str(int(limite_s * 1000)),
            str(modelo), str(ruta_dzn)]
-    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    extra = ({"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32"
+             else {"start_new_session": True})
     t0 = time.perf_counter()
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=limite_s + 30, creationflags=flags)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace", **extra)
+    except OSError as ex:
+        return Resultado(estado="ERROR", error=f"No se pudo ejecutar MiniZinc ({mzn}): {ex}")
+    if al_iniciar:
+        al_iniciar(proc)
+    try:
+        salida, err = proc.communicate(timeout=limite_s + 30)
     except subprocess.TimeoutExpired:
-        return Resultado(estado="DESCONOCIDO", tiempo=time.perf_counter() - t0,
-                         error="Se agotó el tiempo y MiniZinc no respondió.")
-    dt = time.perf_counter() - t0
-    r = parse_salida(proc.stdout)
-    r.tiempo = dt
+        terminar(proc)
+        salida, err = proc.communicate()
+        r = parse_salida(salida)
+        r.tiempo = time.perf_counter() - t0
+        if r.polarizacion is None:
+            r.estado = "DESCONOCIDO"
+            r.error = "Se agotó el tiempo y MiniZinc no respondió."
+        return r
+    r = parse_salida(salida)
+    r.tiempo = time.perf_counter() - t0
+    if getattr(proc, "_minpol_cancelado", False):
+        # Cancelado por el usuario: si alcanzó a imprimir una solución se conserva,
+        # pero no está probado que sea óptima.
+        r.estado = "CANCELADO"
+        return r
     if proc.returncode != 0 and r.polarizacion is None:
         r.estado = "ERROR"
-        r.error = (proc.stderr or proc.stdout).strip()
+        r.error = (err or salida).strip()
     return r
