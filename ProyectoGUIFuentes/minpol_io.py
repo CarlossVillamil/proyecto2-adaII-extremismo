@@ -140,21 +140,87 @@ def _f(x: float) -> str:
 
 
 def a_dzn(inst: Instancia) -> str:
-    filas_c = "\n     | ".join(", ".join(_f(x) for x in f) for f in inst.c)
+    """Texto .dzn para Proyecto.mzn. Usa los nombres de la batería del profesor:
+    la matriz se llama `costo` y el máximo de movimientos `MaxMovs`."""
+    filas_c = "\n         | ".join(", ".join(_f(x) for x in f) for f in inst.c)
     return (f"n = {inst.n};\n"
             f"m = {inst.m};\n"
             f"p = [{', '.join(str(x) for x in inst.p)}];\n"
             f"v = [{', '.join(_f(x) for x in inst.v)}];\n"
             f"ce = [{', '.join(_f(x) for x in inst.ce)}];\n"
-            f"c = [| {filas_c} |];\n"
+            f"costo = [| {filas_c} |];\n"
             f"ct = {_f(inst.ct)};\n"
-            f"maxM = {inst.maxM};\n")
+            f"MaxMovs = {inst.maxM};\n")
 
 
 def escribir_dzn(inst: Instancia, ruta: str | os.PathLike = DZN_SALIDA) -> Path:
     ruta = Path(ruta)
     ruta.write_text(a_dzn(inst), encoding="utf-8")
     return ruta
+
+
+# Variantes de nombres vistas en los .dzn del profesor (se comparan en minúsculas)
+_NOMBRES_MATRIZ = ("costo", "c", "costos", "cost")
+_NOMBRES_MAXMOVS = ("maxmovs", "maxm", "max_movs", "maxmovimientos")
+_NUM = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def parse_dzn(texto: str) -> Instancia:
+    """Lee un .dzn de MinPol aceptando las variantes de nombres de la batería
+    (costo / c / C para la matriz; MaxMovs / maxM para el máximo de movimientos),
+    sin importar mayúsculas, con comentarios % y con enteros donde van floats."""
+    texto = re.sub(r"%[^\n]*", "", texto)            # quitar comentarios
+    asign: dict[str, str] = {}
+    for nombre, valor in re.findall(r"([A-Za-z_]\w*)\s*=\s*([^;]*);", texto, re.S):
+        clave = nombre.lower()
+        if clave in asign:
+            raise ValueError(f"el parámetro '{nombre}' aparece dos veces")
+        asign[clave] = valor
+
+    def buscar(*nombres: str) -> str:
+        for k in nombres:
+            if k in asign:
+                return asign[k]
+        extra = f" (o una variante: {', '.join(nombres[1:])})" if len(nombres) > 1 else ""
+        raise ValueError(f"falta el parámetro {nombres[0]}{extra}")
+
+    def nums(s: str) -> list[float]:
+        return [float(t) for t in _NUM.findall(s)]
+
+    def entero(s: str, nombre: str) -> int:
+        vals = nums(s)
+        if len(vals) != 1 or vals[0] != int(vals[0]):
+            raise ValueError(f"{nombre} debe ser un entero")
+        return int(vals[0])
+
+    try:
+        n = entero(buscar("n"), "n")
+        m = entero(buscar("m"), "m")
+        p_f = nums(buscar("p"))
+        if any(x != int(x) for x in p_f):
+            raise ValueError("p debe contener enteros")
+        planos = nums(buscar(*_NOMBRES_MATRIZ))
+        if len(planos) != m * m:
+            raise ValueError(f"la matriz de costos debe tener {m * m} valores y tiene {len(planos)}")
+        ct_vals = nums(buscar("ct"))
+        if len(ct_vals) != 1:
+            raise ValueError("ct debe ser un único número")
+        inst = Instancia(n=n, m=m, p=[int(x) for x in p_f], v=nums(buscar("v")), ce=nums(buscar("ce")),
+                         c=[planos[i * m:(i + 1) * m] for i in range(m)], ct=ct_vals[0],
+                         maxM=entero(buscar(*_NOMBRES_MAXMOVS), "MaxMovs"))
+    except ValueError as ex:
+        raise ValueError(f"formato .dzn inválido: {ex}") from None
+    return inst
+
+
+def leer_dzn(ruta: str | os.PathLike, validar: bool = True) -> Instancia:
+    """Lee un .dzn (ver parse_dzn). Si validar=True, lanza ValueError si la instancia no es válida."""
+    inst = parse_dzn(Path(ruta).read_text(encoding="utf-8-sig"))
+    if validar:
+        errores = inst.validar()
+        if errores:
+            raise ValueError(f"{Path(ruta).name}: " + "; ".join(errores))
+    return inst
 
 
 # --------------------------------------------------------------------------
