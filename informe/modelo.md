@@ -132,7 +132,9 @@ $$\sum_{i,j} \Big\lceil c_{i,j}\,10^3 \Big\rceil (n + p_i)\,x_{i,j} \;+\; \sum_{
 - Con más decimales es conservadora: nunca acepta una solución que supere $ct$.
 - Una violación vale ahora al menos una unidad entera, así que el solver ya no la acepta por tolerancia.
 
-Con este cambio, la batería del profesor da los mismos valores que antes.
+Esta forma entera tiene un límite: **Gecode**, el solver por defecto del MiniZinc IDE, solo acepta enteros de 32 bits (hasta 2 147 483 646). En instancias grandes, $n \cdot 10^3 \cdot ct$ no cabe; por ejemplo, Prueba31 ($n = 1000$) necesita 5 000 540 000. En ese caso el modelo escribe (R5) en reales, como al principio, para que la instancia corra con cualquier solver.
+
+Con este cambio, la batería del profesor da los mismos valores que antes con HiGHS y CBC, y Gecode la corre completa sin errores.
 
 ## 1.7 Tamaño del modelo
 
@@ -177,11 +179,12 @@ Estas diferencias son evidencia a favor del modelo: Branch and Bound demuestra e
   - Costo 19.2 ≤ 20 y 14 ≤ 18 movimientos.
   - La polarización inicial era 4.
 - **Batería del profesor.** Las 31 instancias se resuelven al óptimo con HiGHS y CBC, cada una en menos de 2 s. Los 23 `.dzn` del profesor que usan los nombres `costo` y `MaxMovs` corren directamente con `Proyecto.mzn`.
-- **Casos borde** (`pruebas/casos_borde/`, 17 casos). Todos pasan con los tres solvers y coinciden con el valor calculado a mano y con la búsqueda exhaustiva. Cubren:
+- **Casos borde** (`pruebas/casos_borde/`, 18 casos). Todos pasan con los tres solvers y coinciden con el valor calculado a mano y con la búsqueda exhaustiva. Cubren:
   - $m = 1$;
   - $ct = 0$ y $maxM = 0$;
   - $v$ desordenado y con valores repetidos;
   - opiniones vacías con $ce$ alto;
   - $n$ par e impar;
   - presupuesto exacto o apenas insuficiente;
+  - una instancia con $n = 3000$ cuyo presupuesto escalado no cabe en 32 bits;
   - todas las opiniones con el mismo valor.
