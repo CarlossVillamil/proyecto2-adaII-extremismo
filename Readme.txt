@@ -3,10 +3,10 @@ El Problema de Minimizar la Polarizacion en una Poblacion (MinPol)
 ====================================================================
 
 Integrantes:
-  - Nombre 1 - Codigo 1
-  - Nombre 2 - Codigo 2
-  - Nombre 3 - Codigo 3
-  - Nombre 4 - Codigo 4
+    1. Carlos Manuel Villamil Grisales - 2257751
+    2. Sebastian Saldana - 2410214
+    3. Sebastian Marulanda - 2410241
+    4. Mateo Noguera - 2342673
 
 Video explicativo: <PEGAR LINK>
 
