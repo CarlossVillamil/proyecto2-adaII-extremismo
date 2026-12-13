@@ -34,6 +34,7 @@ Después compara Pol con `X.esperado`, que está calculado a mano, y con una bú
 | 15_v_iguales | todas las opiniones valen lo mismo (bigM = 0) | 0 |
 | 16_ct_grande_un_milesimo | n = 1000; a ct le falta 0.001 para la jugada número 300 | 201 |
 | 17_ct_grande_exacto | el mismo caso con ct exacto | 200 |
+| 18_gecode_32bits | n = 3000: n·10³·ct no cabe en 32 bits, así que R5 se escribe en reales y Gecode no falla | 834 |
 
 ## Hallazgos y decisiones
 
@@ -47,11 +48,14 @@ Después compara Pol con `X.esperado`, que está calculado a mano, y con una bú
    - **Verificación:**
      - Batería del profesor: mismos valores que antes.
      - Instancias aleatorias de n = 2000, m = 40 y n = 500, m = 15: mismos óptimos, en tiempos iguales o menores.
-2. **"-0.0000" en la salida (corregido).** HiGHS devolvía pol = −0.0. Ahora la salida imprime 0.
-3. **bigM ajustado por k (evaluado, no adoptado).**
+2. **Gecode y enteros de 32 bits (corregido).**
+   - **Problema:** la versión entera de R5 multiplica todo por n·10³. En Prueba31 el presupuesto escalado vale 5 000 540 000, que no cabe en los enteros de 32 bits de Gecode, y Gecode terminaba con error. HiGHS y CBC usan 64 bits y no tenían el problema.
+   - **Corrección:** si el presupuesto escalado o algún coeficiente pasa de 2 147 483 646, R5 se escribe en reales (`costo_total <= ct`). Caso 18.
+3. **"-0.0000" en la salida (corregido).** HiGHS devolvía pol = −0.0. Ahora la salida imprime 0.
+4. **bigM ajustado por k (evaluado, no adoptado).**
    - Se probó n·max_i |v_i − v_k| en lugar de n·(max v − min v).
    - Da los mismos óptimos, pero el tiempo y los nodos mejoran en unas instancias y empeoran en otras. Se deja el bigM global porque es más simple.
-4. **Sin cambios necesarios** en estos casos:
+5. **Sin cambios necesarios** en estos casos:
    - m = 1;
    - ct = 0 o MaxMovs = 0;
    - v desordenado o con valores repetidos;

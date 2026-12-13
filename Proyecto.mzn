@@ -83,6 +83,9 @@ constraint sum(pf) = n;
 %  por 10^DEC. Así, un exceso de presupuesto vale al menos 1 unidad entera.
 %  ct se redondea hacia abajo y los costos hacia arriba: nunca se acepta una
 %  solución que supere ct, y con datos de hasta DEC decimales es exacto.
+%  Límite: Gecode (el solver por defecto del MiniZinc IDE) solo acepta enteros
+%  de 32 bits. Si n*10^DEC*ct o algún coeficiente no cabe (p.ej. Prueba31,
+%  n = 1000), R5 se escribe en reales, como costo_total <= ct.
 int: DEC = 3;                             % decimales de los datos (batería: 3)
 int: ESC = pow(10, DEC);
 % Redondeo que tolera el ruido de punto flotante (p.ej. 40.44*1000 = 40439.99...)
@@ -94,10 +97,14 @@ array[OP, OP] of int: cu_e =                          % = n * ESC * cu[i,j]
   array2d(OP, OP, [ costo_e[i,j] * (n + p[i]) + (if p[j] = 0 then n * ce_e[j] else 0 endif)
                   | i, j in OP ]);
 int: ct_e = n * abajo(ct * ESC);             % = n * ESC * ct
-constraint sum(i, j in OP)(cu_e[i,j] * x[i,j]) <= ct_e;
+int: MAX32 = 2147483646;                     % mayor entero que acepta Gecode
+bool: R5_ENTERA = ct_e <= MAX32 /\ max(i, j in OP)(cu_e[i,j]) <= MAX32;
 
 % Costo real (para mostrar)
 var float: costo_total = sum(i, j in OP)(cu[i,j] * x[i,j]);
+
+constraint if R5_ENTERA then sum(i, j in OP)(cu_e[i,j] * x[i,j]) <= ct_e
+           else costo_total <= ct endif;
 
 % (R6) Movimientos: mover i -> j cuenta |j - i| movimientos
 var int: movs = sum(i, j in OP)(abs(j - i) * x[i,j]);
