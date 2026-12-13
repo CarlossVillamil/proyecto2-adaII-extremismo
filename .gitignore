@@ -1,0 +1,27 @@
+# Archivo que genera la interfaz al presionar "Resolver"
+/DatosProyecto.dzn
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editores / sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+~$*
+
+# MiniZinc IDE
+*.mzc
+*.mzp~
+
+# Videos (pesan mucho: subirlos a YouTube/Drive y poner el link)
+*.mp4
+*.mkv
+*.mov
+
+# Entregable final
+*-Proyecto2-AdaII.zip

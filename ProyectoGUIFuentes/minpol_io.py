@@ -1,0 +1,279 @@
+"""Lectura/escritura de instancias MinPol y ejecución de MiniZinc.
+
+Lo usan la interfaz gráfica (app.py) y los scripts de pruebas (../pruebas).
+Formatos:
+  * .mpl  -> formato de entrada del enunciado (sección 3.1)
+  * .dzn  -> datos para Proyecto.mzn
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# Carpeta raíz del repositorio (donde está Proyecto.mzn)
+RAIZ = Path(__file__).resolve().parent.parent
+MODELO = RAIZ / "Proyecto.mzn"
+DZN_SALIDA = RAIZ / "DatosProyecto.dzn"
+
+SOLVERS = ["highs", "cbc", "gecode"]   # highs fue el más rápido en las pruebas
+
+
+# --------------------------------------------------------------------------
+# Instancia
+# --------------------------------------------------------------------------
+@dataclass
+class Instancia:
+    n: int
+    m: int
+    p: list[int]
+    v: list[float]
+    ce: list[float]
+    c: list[list[float]]
+    ct: float
+    maxM: int
+
+    def validar(self) -> list[str]:
+        """Devuelve la lista de errores (vacía si la instancia es válida)."""
+        e: list[str] = []
+        m = self.m
+        if m < 1:
+            e.append("m debe ser >= 1")
+        if len(self.p) != m:
+            e.append(f"p debe tener {m} valores (tiene {len(self.p)})")
+        if len(self.v) != m:
+            e.append(f"v debe tener {m} valores (tiene {len(self.v)})")
+        if len(self.ce) != m:
+            e.append(f"ce debe tener {m} valores (tiene {len(self.ce)})")
+        if len(self.c) != m or any(len(f) != m for f in self.c):
+            e.append(f"c debe ser una matriz {m}x{m}")
+        if any(x < 0 for x in self.p):
+            e.append("p no puede tener valores negativos")
+        if sum(self.p) != self.n:
+            e.append(f"la suma de p ({sum(self.p)}) debe ser igual a n ({self.n})")
+        if any(not 0.0 <= x <= 1.0 for x in self.v):
+            e.append("los valores v deben estar en [0, 1]")
+        if any(x < 0 for x in self.ce):
+            e.append("ce no puede tener valores negativos")
+        if len(self.c) == m and all(len(f) == m for f in self.c):
+            if any(self.c[i][i] != 0 for i in range(m)):
+                e.append("la diagonal de c debe ser 0 (c[i][i] = 0)")
+            if any(x < 0 for f in self.c for x in f):
+                e.append("c no puede tener valores negativos")
+        if self.ct < 0:
+            e.append("ct no puede ser negativo")
+        if self.maxM < 0:
+            e.append("maxM no puede ser negativo")
+        return e
+
+
+# --------------------------------------------------------------------------
+# .mpl
+# --------------------------------------------------------------------------
+def _nums(linea: str, tipo=float) -> list:
+    return [tipo(t) for t in re.split(r"[,\s;]+", linea.strip()) if t]
+
+
+def _entero(t: str) -> int:
+    x = float(t)
+    if x != int(x):
+        raise ValueError(f"se esperaba un entero y llegó {t}")
+    return int(x)
+
+
+def parse_mpl(texto: str) -> Instancia:
+    lineas = [l for l in (s.strip() for s in texto.splitlines()) if l]
+    if len(lineas) < 2:
+        raise ValueError("archivo .mpl incompleto")
+    try:
+        n = _entero(lineas[0])
+        m = _entero(lineas[1])
+        esperado = 2 + 3 + m + 2
+        if len(lineas) < esperado:
+            raise ValueError(f"se esperaban {esperado} líneas no vacías y hay {len(lineas)}")
+        p = [_entero(t) for t in _nums(lineas[2], str)]
+        v = _nums(lineas[3])
+        ce = _nums(lineas[4])
+        c = [_nums(lineas[5 + i]) for i in range(m)]
+        ct = float(lineas[5 + m])
+        maxM = _entero(lineas[6 + m])
+    except ValueError as ex:
+        raise ValueError(f"formato .mpl inválido: {ex}") from None
+    return Instancia(n, m, p, v, ce, c, ct, maxM)
+
+
+def leer_mpl(ruta: str | os.PathLike) -> Instancia:
+    return parse_mpl(Path(ruta).read_text(encoding="utf-8-sig"))
+
+
+def _g(x: float) -> str:
+    """Número 'bonito' para .mpl (sin .0 innecesario)."""
+    return f"{x:.10g}"
+
+
+def a_mpl(inst: Instancia) -> str:
+    filas = [str(inst.n), str(inst.m),
+             ",".join(str(x) for x in inst.p),
+             ",".join(_g(x) for x in inst.v),
+             ",".join(_g(x) for x in inst.ce)]
+    filas += [",".join(_g(x) for x in f) for f in inst.c]
+    filas += [_g(inst.ct), str(inst.maxM)]
+    return "\n".join(filas) + "\n"
+
+
+def escribir_mpl(inst: Instancia, ruta: str | os.PathLike) -> None:
+    Path(ruta).write_text(a_mpl(inst), encoding="utf-8")
+
+
+# --------------------------------------------------------------------------
+# .dzn
+# --------------------------------------------------------------------------
+def _f(x: float) -> str:
+    """Literal float válido para MiniZinc (siempre con punto, sin notación e)."""
+    s = f"{float(x):.10f}".rstrip("0")
+    return s + "0" if s.endswith(".") else s
+
+
+def a_dzn(inst: Instancia) -> str:
+    filas_c = "\n     | ".join(", ".join(_f(x) for x in f) for f in inst.c)
+    return (f"n = {inst.n};\n"
+            f"m = {inst.m};\n"
+            f"p = [{', '.join(str(x) for x in inst.p)}];\n"
+            f"v = [{', '.join(_f(x) for x in inst.v)}];\n"
+            f"ce = [{', '.join(_f(x) for x in inst.ce)}];\n"
+            f"c = [| {filas_c} |];\n"
+            f"ct = {_f(inst.ct)};\n"
+            f"maxM = {inst.maxM};\n")
+
+
+def escribir_dzn(inst: Instancia, ruta: str | os.PathLike = DZN_SALIDA) -> Path:
+    ruta = Path(ruta)
+    ruta.write_text(a_dzn(inst), encoding="utf-8")
+    return ruta
+
+
+# --------------------------------------------------------------------------
+# MiniZinc
+# --------------------------------------------------------------------------
+def buscar_minizinc() -> str | None:
+    """Ruta al ejecutable minizinc (PATH o rutas de instalación típicas)."""
+    en_path = shutil.which("minizinc")
+    if en_path:
+        return en_path
+    candidatos = [
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "MiniZinc" / "minizinc.exe",
+        Path(r"C:\Program Files\MiniZinc\minizinc.exe"),
+        Path(r"C:\Program Files (x86)\MiniZinc\minizinc.exe"),
+        Path("/Applications/MiniZincIDE.app/Contents/Resources/minizinc"),
+        Path("/usr/bin/minizinc"),
+        Path("/usr/local/bin/minizinc"),
+    ]
+    for c in candidatos:
+        if c.is_file():
+            return str(c)
+    return None
+
+
+@dataclass
+class Resultado:
+    estado: str                      # OPTIMO, FACTIBLE, INSATISFACTIBLE, DESCONOCIDO, ERROR
+    polarizacion: float | None = None
+    costo: float | None = None
+    movimientos: int | None = None
+    mediana: float | None = None
+    p_inicial: list[int] = field(default_factory=list)
+    p_final: list[int] = field(default_factory=list)
+    x: list[list[int]] = field(default_factory=list)
+    tiempo: float = 0.0              # segundos de reloj (incluye compilar el modelo)
+    estadisticas: dict = field(default_factory=dict)
+    salida: str = ""                 # salida completa de MiniZinc
+    error: str = ""
+
+
+def _lista_int(s: str) -> list[int]:
+    return [int(t) for t in re.findall(r"-?\d+", s)]
+
+
+def parse_salida(texto: str) -> Resultado:
+    r = Resultado(estado="DESCONOCIDO", salida=texto)
+    if "=====UNSATISFIABLE=====" in texto:
+        r.estado = "INSATISFACTIBLE"
+    elif "=====ERROR=====" in texto:
+        r.estado = "ERROR"
+    elif "==========" in texto:
+        r.estado = "OPTIMO"
+    elif "----------" in texto:
+        r.estado = "FACTIBLE"
+
+    # estadísticas (%%%mzn-stat: clave=valor)
+    for k, val in re.findall(r"%%%mzn-stat:\s*(\w+)=(\S+)", texto):
+        r.estadisticas[k] = val
+
+    # Si hay varias soluciones intermedias, nos quedamos con la última
+    bloques = [b for b in texto.split("----------") if "Polarizacion:" in b]
+    if not bloques:
+        return r
+    b = bloques[-1]
+
+    def campo(nombre):
+        mt = re.search(rf"^{nombre}:\s*(.+)$", b, re.M)
+        return mt.group(1).strip() if mt else None
+
+    if (s := campo("Polarizacion")) is not None:
+        r.polarizacion = float(s)
+    if (s := campo("Costo")) is not None:
+        r.costo = float(s)
+    if (s := campo("Movimientos")) is not None:
+        r.movimientos = int(s)
+    if (s := campo("Mediana")) is not None:
+        r.mediana = float(s)
+    if (s := campo("Distribucion inicial")) is not None:
+        r.p_inicial = _lista_int(s)
+    if (s := campo("Distribucion final")) is not None:
+        r.p_final = _lista_int(s)
+    mt = re.search(r"x = \[\|(.*?)\|\]", b, re.S)
+    if mt:
+        r.x = [_lista_int(f) for f in mt.group(1).split("|") if f.strip()]
+    return r
+
+
+def resolver(inst: Instancia, solver: str = "highs", limite_s: float = 60,
+             ruta_dzn: str | os.PathLike = DZN_SALIDA,
+             modelo: str | os.PathLike = MODELO) -> Resultado:
+    """Crea el .dzn, ejecuta Proyecto.mzn y devuelve el resultado ya interpretado."""
+    errores = inst.validar()
+    if errores:
+        return Resultado(estado="ERROR", error="Datos inválidos:\n- " + "\n- ".join(errores))
+    escribir_dzn(inst, ruta_dzn)
+    return ejecutar(ruta_dzn, solver, limite_s, modelo)
+
+
+def ejecutar(ruta_dzn: str | os.PathLike, solver: str = "highs", limite_s: float = 60,
+             modelo: str | os.PathLike = MODELO) -> Resultado:
+    mzn = buscar_minizinc()
+    if not mzn:
+        return Resultado(estado="ERROR", error=(
+            "No se encontró MiniZinc. Instálelo desde https://www.minizinc.org "
+            "y agregue la carpeta de minizinc al PATH."))
+    cmd = [mzn, "--solver", solver, "-s", "--time-limit", str(int(limite_s * 1000)),
+           str(modelo), str(ruta_dzn)]
+    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    t0 = time.perf_counter()
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=limite_s + 30, creationflags=flags)
+    except subprocess.TimeoutExpired:
+        return Resultado(estado="DESCONOCIDO", tiempo=time.perf_counter() - t0,
+                         error="Se agotó el tiempo y MiniZinc no respondió.")
+    dt = time.perf_counter() - t0
+    r = parse_salida(proc.stdout)
+    r.tiempo = dt
+    if proc.returncode != 0 and r.polarizacion is None:
+        r.estado = "ERROR"
+        r.error = (proc.stderr or proc.stdout).strip()
+    return r
