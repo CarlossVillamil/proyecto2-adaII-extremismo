@@ -16,6 +16,7 @@
 % =====================================================================
 
 % ----------------------------- Parámetros ----------------------------
+% Nombres iguales a los .dzn de la batería del profesor (costo, MaxMovs).
 int: n;                                   % número de personas
 int: m;                                   % número de opiniones
 set of int: OP = 1..m;
@@ -23,20 +24,20 @@ set of int: OP = 1..m;
 array[OP] of int:          p;             % distribución inicial
 array[OP] of float:        v;             % valor de cada opinión, en [0,1]
 array[OP] of float:        ce;            % costo extra si la opinión destino estaba vacía
-array[OP, OP] of float:    c;             % costo individual de mover i -> j
+array[OP, OP] of float:    costo;         % costo individual de mover i -> j
 float:                     ct;            % costo total máximo
-int:                       maxM;          % número máximo de movimientos
+int:                       MaxMovs;       % número máximo de movimientos
 
 % ----------------------------- Validación de datos -------------------
 constraint assert(sum(p) = n, "La suma de p debe ser igual a n");
 constraint assert(forall(i in OP)(p[i] >= 0), "p debe ser no negativo");
-constraint assert(forall(i in OP)(c[i,i] = 0.0), "c[i,i] debe ser 0");
+constraint assert(forall(i in OP)(costo[i,i] = 0.0), "costo[i,i] debe ser 0");
 
 % ----------------------------- Constantes derivadas ------------------
 % Costo unitario real de mover una persona de i a j (según el enunciado):
-%   c[i,j] * (1 + p[i]/n)  +  ce[j]  si p[j] = 0
+%   costo[i,j] * (1 + p[i]/n)  +  ce[j]  si p[j] = 0
 array[OP, OP] of float: cu =
-  array2d(OP, OP, [ c[i,j] * (1.0 + int2float(p[i]) / int2float(n))
+  array2d(OP, OP, [ costo[i,j] * (1.0 + int2float(p[i]) / int2float(n))
                     + (if p[j] = 0 then ce[j] else 0.0 endif)
                   | i, j in OP ]);
 
@@ -75,12 +76,12 @@ constraint forall(j in OP)(
 constraint sum(pf) = n;
 
 % (R5) Presupuesto: costo total <= ct
-var float: costo = sum(i, j in OP)(cu[i,j] * x[i,j]);
-constraint costo <= ct;
+var float: costo_total = sum(i, j in OP)(cu[i,j] * x[i,j]);
+constraint costo_total <= ct;
 
 % (R6) Movimientos: mover i -> j cuenta |j - i| movimientos
 var int: movs = sum(i, j in OP)(abs(j - i) * x[i,j]);
-constraint movs <= maxM;
+constraint movs <= MaxMovs;
 
 % (R7) Se escoge exactamente una opinión de referencia
 constraint sum(y) = 1;
@@ -106,7 +107,7 @@ function float: mediana(array[OP] of int: q) =
 
 output [
   "Polarizacion: ", show_float(0, 4, fix(pol)), "\n",
-  "Costo: ", show_float(0, 4, fix(costo)), "\n",
+  "Costo: ", show_float(0, 4, fix(costo_total)), "\n",
   "Movimientos: ", show(fix(movs)), "\n",
   "Mediana: ", show_float(0, 4, mediana(fix(pf))), "\n",
   "Distribucion inicial: ", show(p), "\n",

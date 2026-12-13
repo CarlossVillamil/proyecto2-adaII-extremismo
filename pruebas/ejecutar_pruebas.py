@@ -62,7 +62,7 @@ def main():
         for s in a.solvers:
             r = io.resolver(inst, s, a.limite, ruta_dzn=tmp)
             coincide = ("" if esperado is None or r.polarizacion is None
-                        else abs(r.polarizacion - esperado) < 1e-3)
+                        else abs(r.polarizacion - esperado) <= 0.002)  # la tabla del profesor redondea a 3 decimales
             fila = dict(instancia=mpl.stem, carpeta=mpl.parent.name, n=inst.n, m=inst.m, ct=inst.ct,
                         maxM=inst.maxM, solver=s, estado=r.estado, polarizacion=r.polarizacion,
                         costo=r.costo, movimientos=r.movimientos, tiempo_s=round(r.tiempo, 3),
