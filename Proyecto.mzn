@@ -76,8 +76,28 @@ constraint forall(j in OP)(
 constraint sum(pf) = n;
 
 % (R5) Presupuesto: costo total <= ct
+%  Los solvers MIP aceptan violaciones de ~1e-7 en restricciones con números
+%  reales: con ct = 1.4999999 y una jugada que cuesta 1.5, CBC y HiGHS la
+%  aceptaban (pruebas/casos_borde/13 y 14). Por eso la restricción se escribe
+%  en ENTEROS: n*cu[i,j] = costo[i,j]*(n + p[i]) + n*ce[j], y todo se escala
+%  por 10^DEC. Así, un exceso de presupuesto vale al menos 1 unidad entera.
+%  ct se redondea hacia abajo y los costos hacia arriba: nunca se acepta una
+%  solución que supere ct, y con datos de hasta DEC decimales es exacto.
+int: DEC = 3;                             % decimales de los datos (batería: 3)
+int: ESC = pow(10, DEC);
+% Redondeo que tolera el ruido de punto flotante (p.ej. 40.44*1000 = 40439.99...)
+function int: arriba(float: a) = ceil(a - 1.0e-12 * max(1.0, abs(a)));
+function int: abajo(float: a)  = floor(a + 1.0e-12 * max(1.0, abs(a)));
+array[OP, OP] of int: costo_e = array2d(OP, OP, [ arriba(costo[i,j] * ESC) | i, j in OP ]);
+array[OP] of int: ce_e = [ arriba(ce[j] * ESC) | j in OP ];
+array[OP, OP] of int: cu_e =                          % = n * ESC * cu[i,j]
+  array2d(OP, OP, [ costo_e[i,j] * (n + p[i]) + (if p[j] = 0 then n * ce_e[j] else 0 endif)
+                  | i, j in OP ]);
+int: ct_e = n * abajo(ct * ESC);             % = n * ESC * ct
+constraint sum(i, j in OP)(cu_e[i,j] * x[i,j]) <= ct_e;
+
+% Costo real (para mostrar)
 var float: costo_total = sum(i, j in OP)(cu[i,j] * x[i,j]);
-constraint costo_total <= ct;
 
 % (R6) Movimientos: mover i -> j cuenta |j - i| movimientos
 var int: movs = sum(i, j in OP)(abs(j - i) * x[i,j]);
@@ -106,7 +126,7 @@ function float: mediana(array[OP] of int: q) =
   else (valor_pos(q, n div 2) + valor_pos(q, n div 2 + 1)) / 2.0 endif;
 
 output [
-  "Polarizacion: ", show_float(0, 4, fix(pol)), "\n",
+  "Polarizacion: ", show_float(0, 4, if fix(pol) <= 0.0 then 0.0 else fix(pol) endif), "\n",  % evita "-0.0000"
   "Costo: ", show_float(0, 4, fix(costo_total)), "\n",
   "Movimientos: ", show(fix(movs)), "\n",
   "Mediana: ", show_float(0, 4, mediana(fix(pf))), "\n",
