@@ -1,6 +1,6 @@
 # 5. Pruebas y análisis
 
-La batería de Sebastián Marulanda abarca 37 instancias con tres solvers en la revisión `0ba4a6a`. Las 111 ejecuciones de `pruebas/resultados.csv` corresponden al mismo modelo con R5 que la sección 4. La batería incluye MinPol1 a MinPol30, Prueba31, el ejemplo 2.4 y cinco instancias propias. Se asignaron 60 segundos por ejecución. El tiempo observado incluye el lanzamiento y la comunicación con MiniZinc, por lo que puede superar ligeramente ese límite.
+La batería experimental abarca 37 instancias con tres solvers en la revisión `0ba4a6a`. Las 111 ejecuciones de `pruebas/resultados.csv` corresponden al mismo modelo con R5 que la sección 4. La batería incluye MinPol1 a MinPol30, Prueba31, el ejemplo 2.4 y cinco instancias propias. Se asignaron 60 segundos por ejecución. El tiempo observado incluye el lanzamiento y la comunicación con MiniZinc, por lo que puede superar ligeramente ese límite.
 
 ## 5.1 Comparación de solvers
 

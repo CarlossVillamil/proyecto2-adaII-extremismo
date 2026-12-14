@@ -30,7 +30,7 @@ Al dividir por 20 000 se recupera el costo de 19.2. La actualización de R5 mant
 
 ## A.2 Casos de borde
 
-En la revisión local se ejecutaron los 18 casos de borde de Carlos Villamil con HiGHS, COIN-BC y Gecode. Los tres solvers probaron los valores esperados y las 54 matrices pasaron la revisión de factibilidad. La enumeración exhaustiva confirmó los primeros 17 casos. En el caso 18 alcanzó su límite de búsqueda.
+En la revisión local se ejecutaron los 18 casos de borde con HiGHS, COIN-BC y Gecode. Los tres solvers probaron los valores esperados y las 54 matrices pasaron la revisión de factibilidad. La enumeración exhaustiva confirmó los primeros 17 casos. En el caso 18 alcanzó su límite de búsqueda.
 
 | Caso | Condición evaluada | Polarización mínima |
 |---|---|---:|
