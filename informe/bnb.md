@@ -4,7 +4,7 @@ Los dos solvers de MiniZinc y la búsqueda didáctica probaron el mismo mínimo 
 
 ## Ejecuciones de MiniZinc 2.9.4
 
-Comandos ejecutados desde la raíz del repositorio
+Corrida local de la revisión integrada `9cce65f`. El modelo coincide con `origin/main` en `c9edcbc`. Los comandos se ejecutaron desde la raíz del repositorio.
 
 - `/tmp/int4-mzn/bin/minizinc --statistics --solver highs Proyecto.mzn DatosProyecto/ejemplo_2_4.dzn`
 - `/tmp/int4-mzn/bin/minizinc --statistics --solver gecode Proyecto.mzn DatosProyecto/ejemplo_2_4.dzn`
@@ -31,6 +31,10 @@ La ejecución de `python3 pruebas/bnb_didactico.py` con SciPy 1.18.1 y Matplotli
 Se minimiza la variable continua pol. Se fijan a cero la diagonal y las filas 3 y 5 por falta de población inicial. Quedan 12 traslados enteros y cinco indicadores binarios cuya suma es uno. Al sustituir cada población final por su población inicial menos las salidas más las entradas, se conserva el total de 20 personas. Los límites por origen garantizan poblaciones finales no negativas. Se mantiene el presupuesto de 20 con la escala entera del modelo, incluido el recargo por destinos vacíos, y el máximo de 18 movimientos ponderados por distancia.
 
 Para cada referencia k se exige que pol sea al menos la suma de distancias a su valor, ponderadas por la población final, menos **20 × (1 − y[k])**. El Big-M es 20 × (1 − 0) = 20. Al escoger una referencia entera, la expresión correspondiente queda activa. La mejor referencia global minimiza las desviaciones absolutas y puede elegirse en una mediana.
+
+**Presupuesto y tolerancia.** R5 escala costos y presupuesto por 1000, redondea los costos hacia arriba y el tope hacia abajo con la corrección de ruido de Proyecto.mzn. Si el tope multiplicado por n o algún coeficiente escalado supera 2 147 483 646, se usa la desigualdad real. En 2.4 el tope escalado es 400 000 y los datos son enteros. La relajación anterior redondeaba al entero más próximo y aquí daba exactamente la misma matriz de restricciones. Se repitió la búsqueda y coincidieron los 51 registros.
+
+El verificador de T4.1 compara el costo original con ct mediante fracciones. En los casos 13 y 14 rechazó el costo 1.5 con topes 1.4999999 y 1.499999999. Con más de tres decimales la rama entera puede ser más restrictiva. En una prueba de dos personas con una por origen, costo base 1.0004 y tope 1.5006, el traslado cuesta exactamente 1.5006. El verificador lo acepta y R5 entera lo excluye porque compara 3003 con 3000.
 
 En cada nodo, linprog con el método HiGHS permite valores continuos para los traslados y los indicadores. Su mínimo es una cota inferior porque toda solución entera del nodo sigue siendo admisible. El incumbente es el mejor objetivo entero conocido y proporciona una cota superior global. Se usa una tolerancia de 10⁻⁷ para comparar cotas y detectar integridad.
 

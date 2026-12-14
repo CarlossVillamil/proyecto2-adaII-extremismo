@@ -15,6 +15,26 @@ from minpol_io import leer_dzn
 EPS = 1e-7
 
 
+def presupuesto(d, arcos):
+    """R5 de Proyecto.mzn, incluida la selección de escala antes de fijar x."""
+    def escalar(valor, superior):
+        a = valor * 1000
+        ruido = 1e-12 * max(1, abs(a))
+        return math.ceil(a - ruido) if superior else math.floor(a + ruido)
+
+    def coef(i, j):
+        extra = 0 if d.p[j] else d.n * escalar(d.ce[j], True)
+        return escalar(d.c[i][j], True) * (d.n + d.p[i]) + extra
+
+    tope = d.n * escalar(d.ct, False)
+    max32 = 2147483646
+    if tope <= max32 and all(coef(i, j) <= max32
+                             for i in range(d.m) for j in range(d.m)):
+        return [coef(i, j) for i, j in arcos], tope
+    return [d.c[i][j] * (1 + d.p[i] / d.n) + (0 if d.p[j] else d.ce[j])
+            for i, j in arcos], d.ct
+
+
 def relajacion(d, arcos):
     # Orden de columnas: x activas, y, pol. Sustituimos pf = p + balance @ x.
     n, m, a = d.n, d.m, len(arcos)
@@ -24,20 +44,18 @@ def relajacion(d, arcos):
     limites = [(0, n)] * a + [(0, 1)] * m + [(0, M)]
     balance = np.zeros((m, a))
     salidas = np.zeros((m, a))
-    costos, pasos = [], []
+    costos, tope = presupuesto(d, arcos)
+    pasos = []
     for t, (i, j) in enumerate(arcos):
         salidas[i, t] = 1
         balance[i, t], balance[j, t] = -1, 1
-        # Escala entera de R5 para el ejemplo, cuyos datos son enteros.
-        costos.append(round(1000 * d.c[i][j]) * (n + d.p[i])
-                      + (0 if d.p[j] else n * round(1000 * d.ce[j])))
         pasos.append(abs(j - i))
 
     # Salidas acotadas y conservación implican 0 <= pf <= n y sum(pf) = n.
     A = np.zeros((2*m + 2, len(objetivo)))
     b = np.zeros(len(A))
     A[:m, :a], b[:m] = salidas, d.p
-    A[m, :a], b[m] = costos, n * round(1000 * d.ct)
+    A[m, :a], b[m] = costos, tope
     A[m+1, :a], b[m+1] = pasos, d.maxM
     for k, valor in enumerate(d.v):
         dist = np.abs(np.array(d.v) - valor)
