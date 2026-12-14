@@ -1,20 +1,15 @@
 # MisInstancias (Integrante 3)
 
-Aquí van las **5 instancias propias** para retar a otros grupos. Por cada una:
+Las 5 instancias propias para retar a otros grupos. Cada una tiene `instN.mpl`,
+`instN.dzn` y `instN.esperado` (polarización óptima probada con HiGHS).
+Se vuelven a crear con `python pruebas/crear_mis_instancias.py`.
 
-- `instN.mpl` – entrada en el formato del enunciado
-- `instN.dzn` – la misma entrada para MiniZinc
-- `instN.esperado` – la polarización óptima (o la mejor encontrada) y cómo se obtuvo
+| Instancia | n | m | Óptimo | Por qué es retadora |
+|---|---|---|---|---|
+| inst1 | 2500 | 45 | 476.3844 | Es grande: 45x45 variables de movimiento y muchas personas. HiGHS tarda unos 2 s y COIN-BC unos 6 s; un modelo menos cuidadoso o un solver de restricciones puede no terminar. |
+| inst2 | 400 | 12 | 109.9143 | El presupuesto y el máximo de movimientos son muy pequeños, así que solo se puede mover a unos pocos y hay que escoger muy bien a quién. |
+| inst3 | 600 | 15 | 214.7143 | La gente está toda en los dos extremos y las opiniones del medio están vacías con costo extra alto. Llevar gente al centro sale caro. |
+| inst4 | 250 | 10 | 12.45 | Los valores de las opiniones están desordenados y hay valores repetidos. Un modelo que suponga que la opinión 1 es la de menor valor se equivoca. |
+| inst5 | 180 | 9 | 37.5 | Todo es simétrico (costos y población), así que hay varias soluciones con la misma polarización. Sirve para ver que el modelo acepta cualquiera de ellas. |
 
-Para generar una base y luego ajustarla a mano:
-
-```
-python pruebas/generar_instancia.py --n 200 --m 12 --semilla 1 --vacias 3 --salida MisInstancias/inst1
-python pruebas/ejecutar_pruebas.py --carpetas MisInstancias
-```
-
-Ideas para que sean retadoras: presupuesto `ct` muy ajustado, `maxM` restrictivo,
-población polarizada en los extremos, opiniones vacías con `ce` alto, `m` grande
-(en las pruebas, n=2000 y m=40 ya hizo que COIN-BC y Gecode no terminaran en 60 s).
-
-Este archivo se puede borrar antes de armar el .zip.
+Este archivo se borra antes de armar el .zip.

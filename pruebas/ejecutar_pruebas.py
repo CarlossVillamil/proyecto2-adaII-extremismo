@@ -29,7 +29,9 @@ sys.path.insert(0, str(RAIZ / "ProyectoGUIFuentes"))
 import minpol_io as io  # noqa: E402
 
 CAMPOS = ["instancia", "carpeta", "n", "m", "ct", "maxM", "solver", "estado", "polarizacion",
-          "costo", "movimientos", "tiempo_s", "nodos", "esperado", "coincide"]
+          "costo", "movimientos", "tiempo_s", "nodos", "esperado", "comparacion"]
+
+TOLERANCIA = 0.002  # la tabla del profesor redondea a 3 decimales
 
 
 def leer_esperado(mpl: Path) -> float | None:
@@ -38,6 +40,15 @@ def leer_esperado(mpl: Path) -> float | None:
         return None
     mt = re.search(r"-?\d+(?:\.\d+)?", f.read_text(encoding="utf-8"))
     return float(mt.group()) if mt else None
+
+
+def comparar(obtenido: float | None, esperado: float | None) -> str:
+    """OK si coincide con el esperado; MEJOR si la polarización es menor; PEOR si es mayor."""
+    if obtenido is None or esperado is None:
+        return ""
+    if abs(obtenido - esperado) <= TOLERANCIA:
+        return "OK"
+    return "MEJOR" if obtenido < esperado else "PEOR"
 
 
 def main():
@@ -61,16 +72,14 @@ def main():
         esperado = leer_esperado(mpl)
         for s in a.solvers:
             r = io.resolver(inst, s, a.limite, ruta_dzn=tmp)
-            coincide = ("" if esperado is None or r.polarizacion is None
-                        else abs(r.polarizacion - esperado) <= 0.002)  # la tabla del profesor redondea a 3 decimales
+            comparacion = comparar(r.polarizacion, esperado)
             fila = dict(instancia=mpl.stem, carpeta=mpl.parent.name, n=inst.n, m=inst.m, ct=inst.ct,
                         maxM=inst.maxM, solver=s, estado=r.estado, polarizacion=r.polarizacion,
                         costo=r.costo, movimientos=r.movimientos, tiempo_s=round(r.tiempo, 3),
-                        nodos=r.estadisticas.get("nodes", ""), esperado=esperado, coincide=coincide)
+                        nodos=r.estadisticas.get("nodes", ""), esperado=esperado, comparacion=comparacion)
             filas.append(fila)
-            marca = {True: "OK", False: "DIFERENTE", "": ""}[coincide]
             print(f"{mpl.stem:<25} {s:<7} {r.estado:<15} pol={r.polarizacion} "
-                  f"t={r.tiempo:.2f}s {marca} {r.error[:80]}")
+                  f"t={r.tiempo:.2f}s {comparacion} {r.error[:80]}")
 
     out = RAIZ / "pruebas"
     with open(out / "resultados.csv", "w", newline="", encoding="utf-8") as f:
@@ -79,12 +88,12 @@ def main():
         w.writerows(filas)
 
     # Tabla markdown
-    lineas = ["| Instancia | n | m | Solver | Estado | Polarización | Costo | Movs | Tiempo (s) | Nodos | ¿Coincide? |",
+    lineas = ["| Instancia | n | m | Solver | Estado | Polarización | Costo | Movs | Tiempo (s) | Nodos | Comparación |",
               "|---|---|---|---|---|---|---|---|---|---|---|"]
     for f in filas:
         lineas.append(f"| {f['instancia']} | {f['n']} | {f['m']} | {f['solver']} | {f['estado']} | "
                       f"{f['polarizacion']} | {f['costo']} | {f['movimientos']} | {f['tiempo_s']} | "
-                      f"{f['nodos']} | {f['coincide']} |")
+                      f"{f['nodos']} | {f['comparacion']} |")
     lineas += ["", "| Solver | Tiempo promedio | Desv. estándar | Máximo | Óptimos probados |", "|---|---|---|---|---|"]
     for s in a.solvers:
         t = [f["tiempo_s"] for f in filas if f["solver"] == s]
@@ -92,6 +101,13 @@ def main():
         if t:
             lineas.append(f"| {s} | {statistics.mean(t):.3f} | "
                           f"{statistics.pstdev(t):.3f} | {max(t):.3f} | {opt}/{len(t)} |")
+    lineas += ["", "Comparación contra el valor esperado: OK = coincide (±0.002), "
+               "MEJOR = polarización menor que la esperada, PEOR = mayor.", "",
+               "| Solver | OK | MEJOR | PEOR | Sin valor esperado |", "|---|---|---|---|---|"]
+    for s in a.solvers:
+        cs = [f["comparacion"] for f in filas if f["solver"] == s]
+        if cs:
+            lineas.append(f"| {s} | {cs.count('OK')} | {cs.count('MEJOR')} | {cs.count('PEOR')} | {cs.count('')} |")
     (out / "resultados.md").write_text("\n".join(lineas) + "\n", encoding="utf-8")
     print(f"\nGuardado: {out / 'resultados.csv'} y {out / 'resultados.md'}")
 
