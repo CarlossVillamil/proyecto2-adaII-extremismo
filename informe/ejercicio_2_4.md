@@ -1,4 +1,6 @@
-# Ejercicio 2.4 — Minimización de la polarización
+# 2. Ejercicio 2.4
+
+## 2.1 Cuatro planes factibles
 
 Partimos de 20 personas distribuidas en [12, 4, 0, 4, 0]. Las opiniones
 1 a 5 valen 0, 0.25, 0.5, 0.75 y 1. El presupuesto es 20 y se permiten
@@ -21,6 +23,16 @@ cuesta 1 × (1 + 4/20) + 1 = 2.2. En D los dos destinos tenían población
 inicial. El costo es 4 × 1.2 + 2 × 4.8 + 2 × 2.4 = 19.2 y los movimientos
 suman 4 × 1 + 2 × 3 + 2 × 2 = 14. Solo dos personas quedan a distancia
 0.25 de la mediana, de modo que la polarización es 2 × 0.25 = 0.5.
+
+## 2.2 Verificación del mínimo
+
+El plan D traslada ocho personas. Las cuatro que salen de la opinión 2 llegan a la 1. De las cuatro que salen de la opinión 4, dos llegan a la 1 y dos a la 2. Los 14 pasos consumidos dependen de la distancia entre índices.
+
+El verificador independiente reconstruyó la distribución desde la matriz y comprobó los límites por origen, la diagonal nula y los dos topes. Quedaron 0.8 unidades de presupuesto y cuatro movimientos disponibles. Frente al plan A, la reducción de la polarización fue del 87.5 %.
+
+HiGHS y Gecode certificaron el mínimo de 0.5. La sección 4 explica cómo se cierra la búsqueda en una reproducción independiente de Branch and Bound.
+
+<!-- reproducción -->
 
 ## Prueba de optimalidad
 

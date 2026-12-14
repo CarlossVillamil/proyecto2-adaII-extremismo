@@ -1,30 +1,34 @@
-# Ejercicio 2.4 · Análisis de Branch and Bound
+# 4. Branch and Bound
 
-Los dos solvers de MiniZinc y la búsqueda didáctica probaron el mismo mínimo de **0.5**. Cada ejecución construye y contabiliza su propia búsqueda. Los números de nodo que se usan en la explicación corresponden exclusivamente al árbol didáctico.
+## 4.1 Búsqueda observada en MiniZinc
 
-## Ejecuciones de MiniZinc 2.9.4
+MiniZinc 2.9.4 confirmó el mismo mínimo con dos solvers en la revisión integrada 9cce65f. HiGHS igualó objetivo y cota en 0.5. Gecode registró 1261 propagaciones, 75 fallos, ocho soluciones, profundidad máxima 70 y ningún reinicio.
+
+| Solver | Óptimo | Nodos | Estado final |
+|---|---:|---:|---|
+| HiGHS 1.11.0 | 0.5 | 1 | Óptimo probado |
+| Gecode 6.3.0 | 0.5 | 459 | Óptimo probado |
+
+![Perfil de otra ejecución de Gecode. El triángulo rojo indica un subárbol contraído. El perfilador muestra profundidad 71 y ocho soluciones.](figuras/gecode_perfilador.png)
+
+El número de nodos depende del tipo de búsqueda y de cómo se registra. Un nodo de HiGHS, por sí solo, no permite identificar qué cortes, heurísticas o técnicas de preprocesamiento utilizó.
+
+## 4.2 Cómo se obtiene y se prueba el mínimo
+
+La reproducción didáctica resuelve una relajación lineal por nodo. Su valor acota por debajo cualquier solución entera de esa rama. La mejor solución entera conocida, el incumbente, aporta una cota superior. Los números siguientes corresponden al árbol del anexo B.
+
+**Raíz.** Los indicadores fraccionarios relajan R8 y permiten una cota de 0. El valor x[1,4] = 0.1 divide la búsqueda entre el nodo 2, con x[1,4] = 0, y el 43, con x[1,4] ≥ 1. Al explorar en profundidad, los nodos 11, 17 y 30 mejoran el incumbente a 9, 6.25 y 2.25.
+
+**Nodos 40–42.** En el nodo 40 se fija y[1] = 1. La cota es 0.416667 y x[4,1] = 2.333333. Con x[4,1] ≤ 2, el nodo 41 produce el plan D de valor **0.5**. Con x[4,1] ≥ 3, el nodo 42 tiene cota **0.583333**. Se poda porque incluso su relajación supera 0.5.
+
+El nodo 43 conserva cota 0. En su subárbol, el nodo 49 es infactible y las cotas de 47, 48, 50 y 51 permiten podarlos. Las 25 bifurcaciones dejan 26 hojas cerradas por cuatro mejoras, 19 podas por cota y tres infactibilidades. Al cerrar la última rama queda probado el mínimo de 0.5.
+
+<!-- reproducción -->
 
 Corrida local de la revisión integrada `9cce65f`. El modelo coincide con `origin/main` en `c9edcbc`. Los comandos se ejecutaron desde la raíz del repositorio.
 
 - `/tmp/int4-mzn/bin/minizinc --statistics --solver highs Proyecto.mzn DatosProyecto/ejemplo_2_4.dzn`
 - `/tmp/int4-mzn/bin/minizinc --statistics --solver gecode Proyecto.mzn DatosProyecto/ejemplo_2_4.dzn`
-
-| Solver | Estado final | Polarización | Nodos | Otras estadísticas |
-|---|---|---:|---:|---|
-| HiGHS 1.11.0 | Óptimo probado (`==========`) | 0.5 | 1 | Objetivo y cota dual de 0.5 |
-| Gecode 6.3.0 | Óptimo probado (`==========`) | 0.5 | 459 | 8 soluciones internas, 75 fallos, profundidad máxima 70 |
-
-HiGHS cerró la brecha entre el objetivo y su cota con un solo nodo registrado. El recuento por sí solo no permite atribuir el resultado a preprocesamiento, cortes o heurísticas. Tampoco indica el valor de la relajación original antes del procesamiento interno.
-
-Gecode registró 1261 propagaciones y ningún reinicio. Su contador de soluciones fue 8 y MiniZinc imprimió una solución final. Las cifras difieren de las de referencia del PDF. Los nodos de una búsqueda por restricciones y los de un MIP pueden representar trabajos distintos, por lo que su cociente no mide la velocidad relativa.
-
-![Vista general de la búsqueda de Gecode en MiniZinc IDE](figuras/gecode_perfilador.png)
-
-La captura procede de otra ejecución del mismo ejemplo con Gecode en el perfilador de MiniZinc IDE. Muestra la vista general con un subárbol contraído, marcado por un triángulo rojo. El perfilador muestra profundidad 71 y ocho soluciones. La tabla recoge los contadores de la consola.
-
-## Árbol didáctico completo
-
-![Los 51 nodos, con la cota LP, la decisión de entrada y el resultado de cada nodo](figuras/arbol_bnb.png)
 
 La ejecución de `python3 pruebas/bnb_didactico.py` con SciPy 1.18.1 y Matplotlib 3.11.2 genera la figura e imprime una línea JSON por nodo y un resumen final. Los empates entre óptimos lineales pueden dar árboles diferentes según la versión. La figura incluye todas las ramas.
 
@@ -49,6 +53,16 @@ En cada nodo, linprog con el método HiGHS permite valores continuos para los tr
 ### Verificación independiente
 
 La matriz del nodo 41 mueve cuatro personas de 2 a 1, dos de 4 a 1 y dos de 4 a 2. El verificador de T4.1 recibió la matriz del resumen final y el archivo `DatosProyecto/ejemplo_2_4.mpl`. Confirmó costo **19.2**, **14 movimientos**, distribución **[18, 2, 0, 0, 0]**, mediana **0** y polarización **0.5**. Ambos topes se cumplen.
+
+<!-- anexo -->
+
+# Anexo B. Árbol didáctico y registro
+
+## B.1 Árbol completo
+
+La búsqueda en profundidad con SciPy 1.18.1 resuelve cada relajación con HiGHS. Se fijan la diagonal y las filas 3 y 5 en cero. Quedan 12 traslados, cinco indicadores y la polarización continua. Se usa M = 20 y una tolerancia de 10⁻⁷ para integridad y cotas.
+
+![Los 51 nodos de la búsqueda. Cada recuadro indica la cota, la decisión de entrada y el paso siguiente.](figuras/arbol_bnb.png)
 
 ### Registro de los nodos
 
