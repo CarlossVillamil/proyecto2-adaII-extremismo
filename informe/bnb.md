@@ -1,0 +1,105 @@
+# Ejercicio 2.4 · Análisis de Branch and Bound
+
+Los dos solvers de MiniZinc y la búsqueda didáctica probaron el mismo mínimo de **0.5**. Cada ejecución construye y contabiliza su propia búsqueda. Los números de nodo que se usan en la explicación corresponden exclusivamente al árbol didáctico.
+
+## Ejecuciones de MiniZinc 2.9.4
+
+Comandos ejecutados desde la raíz del repositorio
+
+- `/tmp/int4-mzn/bin/minizinc --statistics --solver highs Proyecto.mzn DatosProyecto/ejemplo_2_4.dzn`
+- `/tmp/int4-mzn/bin/minizinc --statistics --solver gecode Proyecto.mzn DatosProyecto/ejemplo_2_4.dzn`
+
+| Solver | Estado final | Polarización | Nodos | Otras estadísticas |
+|---|---|---:|---:|---|
+| HiGHS 1.11.0 | Óptimo probado (`==========`) | 0.5 | 1 | Objetivo y cota dual de 0.5 |
+| Gecode 6.3.0 | Óptimo probado (`==========`) | 0.5 | 459 | 8 soluciones internas, 75 fallos, profundidad máxima 70 |
+
+HiGHS cerró la brecha entre el objetivo y su cota con un solo nodo registrado. El recuento por sí solo no permite atribuir el resultado a preprocesamiento, cortes o heurísticas. Tampoco indica el valor de la relajación original antes del procesamiento interno.
+
+Gecode registró 1261 propagaciones y ningún reinicio. Su contador de soluciones fue 8 y MiniZinc imprimió una solución final. Las cifras difieren de las de referencia del PDF. Los nodos de una búsqueda por restricciones y los de un MIP pueden representar trabajos distintos, por lo que su cociente no mide la velocidad relativa.
+
+![Vista general de la búsqueda de Gecode en MiniZinc IDE](figuras/gecode_perfilador.png)
+
+La captura procede de otra ejecución del mismo ejemplo con Gecode en el perfilador de MiniZinc IDE. Muestra la vista general con un subárbol contraído, marcado por un triángulo rojo. El perfilador muestra profundidad 71 y ocho soluciones. La tabla recoge los contadores de la consola.
+
+## Árbol didáctico completo
+
+![Los 51 nodos, con la cota LP, la decisión de entrada y el resultado de cada nodo](figuras/arbol_bnb.png)
+
+La ejecución de `python3 pruebas/bnb_didactico.py` con SciPy 1.18.1 y Matplotlib 3.11.2 genera la figura e imprime una línea JSON por nodo y un resumen final. Los empates entre óptimos lineales pueden dar árboles diferentes según la versión. La figura incluye todas las ramas.
+
+Se minimiza la variable continua pol. Se fijan a cero la diagonal y las filas 3 y 5 por falta de población inicial. Quedan 12 traslados enteros y cinco indicadores binarios cuya suma es uno. Al sustituir cada población final por su población inicial menos las salidas más las entradas, se conserva el total de 20 personas. Los límites por origen garantizan poblaciones finales no negativas. Se mantiene el presupuesto de 20 con la escala entera del modelo, incluido el recargo por destinos vacíos, y el máximo de 18 movimientos ponderados por distancia.
+
+Para cada referencia k se exige que pol sea al menos la suma de distancias a su valor, ponderadas por la población final, menos **20 × (1 − y[k])**. El Big-M es 20 × (1 − 0) = 20. Al escoger una referencia entera, la expresión correspondiente queda activa. La mejor referencia global minimiza las desviaciones absolutas y puede elegirse en una mediana.
+
+En cada nodo, linprog con el método HiGHS permite valores continuos para los traslados y los indicadores. Su mínimo es una cota inferior porque toda solución entera del nodo sigue siendo admisible. El incumbente es el mejor objetivo entero conocido y proporciona una cota superior global. Se usa una tolerancia de 10⁻⁷ para comparar cotas y detectar integridad.
+
+### Recorrido en profundidad
+
+- **Raíz 1.** La cota es 0. Los indicadores fraccionarios pueden relajar varias desigualdades simultáneamente. El traslado más alejado de un entero es x[1,4] = 0.1. Los hijos 2 y 43 cubren todos los valores enteros posibles al exigir, respectivamente, como máximo 0 o al menos 1. Se agota primero el subárbol de 2.
+- **Nodos 2 a 14.** En 2 se divide y[1] = 0.25 entre 0 (nodo 3) y 1 (nodo 40). En la primera rama, el nodo 11 da el primer incumbente de 9. Las cotas de 12 y 13 lo superan y la de 14 lo iguala. Ninguna de esas ramas puede mejorarlo.
+- **Nodos 15 a 39.** El nodo 17 reduce el incumbente a 6.25 y el 30 a 2.25. Son valores del MIP para la referencia elegida en cada rama. Una referencia fijada puede diferir de la mediana de esa distribución. Los nodos 36 y 38 son infactibles incluso con variables continuas. En 38, mover al menos siete personas de 1 a 2 costaría como mínimo 7 × 3.2 = 22.4.
+- **Nodos 40 a 42.** Con y[1] = 1, la cota sube a 0.416667. El LP propone x[4,1] = 2.333333. Al imponer como máximo 2, el nodo 41 obtiene una solución entera de **0.5**. Con al menos 3, la cota de 42 es 0.583333, suficiente para podar.
+- **Nodos 43 a 51.** La otra rama de la raíz todavía tiene cota 0. Se descarta 49 por infactibilidad y se podan 47, 48, 50 y 51 con cotas 1.5, 6.5, 2.25 y 3.0625. Al vaciarse la pila, las 25 bifurcaciones dejan 26 hojas cerradas por 4 mejoras, 19 podas por cota y 3 infactibilidades. Queda probado el mínimo de 0.5.
+
+### Verificación independiente
+
+La matriz del nodo 41 mueve cuatro personas de 2 a 1, dos de 4 a 1 y dos de 4 a 2. El verificador de T4.1 recibió la matriz del resumen final y el archivo `DatosProyecto/ejemplo_2_4.mpl`. Confirmó costo **19.2**, **14 movimientos**, distribución **[18, 2, 0, 0, 0]**, mediana **0** y polarización **0.5**. Ambos topes se cumplen.
+
+### Registro de los nodos
+
+La última columna muestra el incumbente después de procesar el nodo. Un guion indica ausencia de cota factible o de incumbente. Cada bifurcación queda resuelta al cerrar sus dos subárboles.
+
+| Nodo | Padre | Entrada | Cota LP | Variable fraccionaria o cierre | Incumbente |
+|---:|---:|---|---:|---|---:|
+| 1 | — | raíz | 0 | x[1,4] = 0.1 | — |
+| 2 | 1 | x[1,4] ≤ 0 | 0 | y[1] = 0.25 | — |
+| 3 | 2 | y[1] ≤ 0 | 0 | y[5] = 0.225 | — |
+| 4 | 3 | y[5] ≤ 0 | 0 | x[1,2] = 6.25 | — |
+| 5 | 4 | x[1,2] ≤ 6 | 0 | x[1,2] = 3.25 | — |
+| 6 | 5 | x[1,2] ≤ 3 | 0 | y[2] = 0.8875 | — |
+| 7 | 6 | y[2] ≤ 0 | 0 | y[3] = 0.65 | — |
+| 8 | 7 | y[3] ≤ 0 | 8.9375 | x[1,2] = 0.25 | — |
+| 9 | 8 | x[1,2] ≤ 0 | 8.945946 | x[1,3] = 0.10810811 | — |
+| 10 | 9 | x[1,3] ≤ 0 | 8.971831 | x[1,5] = 0.056338028 | — |
+| 11 | 10 | x[1,5] ≤ 0 | 9 | incumbente | 9 |
+| 12 | 10 | x[1,5] ≥ 1 | 9.895833 | cota | 9 |
+| 13 | 9 | x[1,3] ≥ 1 | 9.1875 | cota | 9 |
+| 14 | 8 | x[1,2] ≥ 1 | 9 | cota | 9 |
+| 15 | 7 | y[3] ≥ 1 | 6.141892 | x[1,3] = 0.21621622 | 9 |
+| 16 | 15 | x[1,3] ≤ 0 | 6.163043 | x[2,3] = 0.34782609 | 9 |
+| 17 | 16 | x[2,3] ≤ 0 | 6.25 | incumbente | 6.25 |
+| 18 | 16 | x[2,3] ≥ 1 | 6.234375 | x[1,2] = 2.0625 | 6.25 |
+| 19 | 18 | x[1,2] ≤ 2 | 6.23913 | x[2,3] = 1.0434783 | 6.25 |
+| 20 | 19 | x[2,3] ≤ 1 | 6.25 | cota | 6.25 |
+| 21 | 19 | x[2,3] ≥ 2 | 6.34375 | cota | 6.25 |
+| 22 | 18 | x[1,2] ≥ 3 | 6.340909 | cota | 6.25 |
+| 23 | 15 | x[1,3] ≥ 1 | 6.203125 | x[1,2] = 1.1875 | 6.25 |
+| 24 | 23 | x[1,2] ≤ 1 | 6.209459 | x[1,3] = 1.0810811 | 6.25 |
+| 25 | 24 | x[1,3] ≤ 1 | 6.217391 | x[2,3] = 0.13043478 | 6.25 |
+| 26 | 25 | x[2,3] ≤ 0 | 6.25 | cota | 6.25 |
+| 27 | 25 | x[2,3] ≥ 1 | 6.340909 | cota | 6.25 |
+| 28 | 24 | x[1,3] ≥ 2 | 6.409091 | cota | 6.25 |
+| 29 | 23 | x[1,2] ≥ 2 | 6.295455 | cota | 6.25 |
+| 30 | 6 | y[2] ≥ 1 | 2.25 | incumbente | 2.25 |
+| 31 | 5 | x[1,2] ≥ 4 | 0 | y[2] = 0.5 | 2.25 |
+| 32 | 31 | y[2] ≤ 0 | 0 | x[2,3] = 1.5652174 | 2.25 |
+| 33 | 32 | x[2,3] ≤ 1 | 0 | y[3] = 0.69090909 | 2.25 |
+| 34 | 33 | y[3] ≤ 0 | 9.25 | cota | 2.25 |
+| 35 | 33 | y[3] ≥ 1 | 6.181818 | cota | 2.25 |
+| 36 | 32 | x[2,3] ≥ 2 | — | infactible | 2.25 |
+| 37 | 31 | y[2] ≥ 1 | 2.5 | cota | 2.25 |
+| 38 | 4 | x[1,2] ≥ 7 | — | infactible | 2.25 |
+| 39 | 3 | y[5] ≥ 1 | 13.9375 | cota | 2.25 |
+| 40 | 2 | y[1] ≥ 1 | 0.4166667 | x[4,1] = 2.3333333 | 2.25 |
+| 41 | 40 | x[4,1] ≤ 2 | 0.5 | incumbente | 0.5 |
+| 42 | 40 | x[4,1] ≥ 3 | 0.5833333 | cota | 0.5 |
+| 43 | 1 | x[1,4] ≥ 1 | 0 | y[2] = 0.7375 | 0.5 |
+| 44 | 43 | y[2] ≤ 0 | 0 | y[1] = 0.7625 | 0.5 |
+| 45 | 44 | y[1] ≤ 0 | 0 | x[1,4] = 2.5 | 0.5 |
+| 46 | 45 | x[1,4] ≤ 2 | 0 | y[3] = 0.475 | 0.5 |
+| 47 | 46 | y[3] ≤ 0 | 1.5 | cota | 0.5 |
+| 48 | 46 | y[3] ≥ 1 | 6.5 | cota | 0.5 |
+| 49 | 45 | x[1,4] ≥ 3 | — | infactible | 0.5 |
+| 50 | 44 | y[1] ≥ 1 | 2.25 | cota | 0.5 |
+| 51 | 43 | y[2] ≥ 1 | 3.0625 | cota | 0.5 |
