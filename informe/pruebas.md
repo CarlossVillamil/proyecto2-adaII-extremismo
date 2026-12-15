@@ -89,7 +89,7 @@ Resumen por solver.
 |---|---|---|---|---|---|---|---|
 | HiGHS | 37 de 37 (100 %) | 34 | 2 | 0 | 0.47 | 0.52 | 3.33 |
 | COIN-BC | 37 de 37 (100 %) | 34 | 2 | 0 | 0.63 | 1.49 | 9.05 |
-| Gecode | 25 de 37 (68 %) | 26 | 2 | 8 | 21.83 | 27.82 | 60.24 |
+| Gecode | 25 de 37 (68 %) | 26 | 2 | 12 | 21.83 | 27.82 | 60.24 |
 
 En las columnas de comparación no cuenta Prueba31, porque no tiene valor esperado. En ningún caso un solver probó como óptima una solución peor que la esperada.
 
