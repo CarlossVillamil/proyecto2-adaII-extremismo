@@ -101,3 +101,23 @@ Para cada referencia $k$, la suma $D_k=\sum_i pf_i\,d_{i,k}$ es lineal porque la
 Así, para cada distribución, R7 y R8 permiten escoger el menor $D_k$. Al minimizar también sobre los traslados se obtiene la menor polarización factible.
 
 El modelo tiene $m^2+2m+1$ variables y $4m+4$ restricciones antes de simplificar. Hay $m^2$ traslados, $m$ poblaciones finales, $m$ indicadores y una variable continua. Con cinco opiniones se obtienen 36 variables y 24 restricciones. Cambiar $n$ modifica los dominios y los coeficientes, mientras que el número de traslados crece cuadráticamente con $m$.
+
+## 1.6 Bondades y falencias del modelo
+
+### Bondades
+
+- **Es exacto.** La función objetivo es la polarización del enunciado, no una aproximación. La sección 1.4 demuestra que el menor $D_k$ coincide con la suma de distancias a la mediana. Cuando el solver termina, el valor que entrega es el óptimo: HiGHS y COIN-BC probaron el óptimo en las 37 instancias de la batería.
+- **Es genérico.** Sirve para $n$ par o impar, valores de opinión desordenados o repetidos, opiniones vacías y una sola opinión. Ninguno de esos casos requiere ordenar personas dentro del modelo. Los 18 casos de borde de `pruebas/casos_borde/` lo comprueban con los tres solvers.
+- **Su tamaño depende de $m$ y no de $n$.** Tiene $m^2+2m+1$ variables y $4m+4$ restricciones. Con HiGHS, la instancia más grande (inst1, con 2500 personas y 45 opiniones) se resolvió en 3.3 s.
+- **Es lineal, así que Branch and Bound puede podar.** La relajación lineal da una cota inferior de la polarización en cada nodo. Por eso HiGHS y COIN-BC usan menos de 100 nodos en casi todas las instancias.
+- **El presupuesto no se viola por redondeo.** R5 se escribe con coeficientes enteros. Así, el solver no puede aceptar por tolerancia numérica un plan que cueste un poco más que $ct$ (casos de borde 12 a 17).
+- **Encontró soluciones mejores que la referencia.** En MinPol28 y MinPol29 obtuvo polarizaciones menores que las de la tabla del profesor. Las dos soluciones se verificaron por fuera del modelo.
+
+### Falencias
+
+- **Depende de un solver de programación entera.** Gecode no usa la relajación lineal y explora millones de nodos. Con 60 s no terminó en 12 de las 37 instancias. En inst1 no pasó de la solución de no mover a nadie.
+- **La cota big-M es débil.** $M=n(\max v-\min v)$ es válida para toda $k$, pero cuando $y$ toma valores fraccionarios la relajación permite cotas muy bajas. En el ejemplo 2.4 la cota de la raíz es 0, de modo que el trabajo recae en ramificar. Se probó una cota distinta para cada $k$, $n\max_i|v_i-v_k|$: dio los mismos óptimos, pero el tiempo mejoró en unas instancias y empeoró en otras.
+- **No desempata entre soluciones igual de buenas.** El modelo solo minimiza la polarización. Si varios planes la alcanzan, el solver entrega cualquiera, sin preferir el más barato. Por ejemplo, en MinPol30 los tres solvers llegan a polarización 0 con costos de 837.35, 255.83 y 184.58. Para preferir el más barato habría que resolver una segunda vez, fijando la polarización óptima y minimizando el costo.
+- **La forma entera de R5 tiene límites.** Es exacta con datos de hasta tres decimales. Con más decimales, el redondeo conservador puede excluir planes válidos. Si los números escalados no caben en 32 bits, el modelo vuelve a la desigualdad real y reaparece la tolerancia de $10^{-7}$. Esa tolerancia solo afecta planes que superan $ct$ por menos de esa cantidad.
+- **Cada persona se mueve a lo sumo una vez y directamente.** No se modelan cadenas de cambios ($i\to j\to k$). Los costos usan la distribución inicial, como indica el enunciado.
+- **Crece con $m^2$.** Las pruebas llegan hasta $m=45$, con 2025 variables de traslado. No se probaron instancias con cientos de opiniones.
