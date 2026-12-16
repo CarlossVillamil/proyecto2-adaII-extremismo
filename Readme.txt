@@ -8,7 +8,7 @@ Integrantes:
     3. Sebastian Marulanda - 2410241
     4. Mateo Noguera - 2342673
 
-Video explicativo: <PEGAR LINK>
+Video explicativo: https://drive.google.com/file/d/1oPfuFq0C5QSF0IqxGi6Ah0iwLFahxLv0/view?usp=sharing
 
 
 1. CONTENIDO
