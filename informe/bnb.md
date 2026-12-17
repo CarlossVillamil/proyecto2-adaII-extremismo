@@ -11,6 +11,10 @@ MiniZinc 2.9.4 confirmó el mismo mínimo con dos solvers en la revisión integr
 
 ![Perfil de otra ejecución de Gecode. El triángulo rojo indica un subárbol contraído. El perfilador muestra profundidad 71 y ocho soluciones.](figuras/gecode_perfilador.png)
 
+![Árbol de búsqueda de Gecode para MinPol28 en el visualizador de MiniZinc. Tiene profundidad 105, 53 soluciones y 191587 fallos.](figuras/gecode_minpol28.png)
+
+La Figura 4 muestra la búsqueda de Gecode en MinPol28, con 100 personas y 5 opiniones. El árbol tiene profundidad 105, 53 soluciones y 191587 fallos, frente a profundidad 70, ocho soluciones y 75 fallos en el ejemplo 2.4. Gecode no usa la relajación lineal para podar, así que recorre muchos más nodos. HiGHS resolvió la misma instancia con 1 nodo, porque la relajación lineal poda las ramas, y tardó 0.316 s frente a 2.175 s de Gecode.
+
 El número de nodos depende del tipo de búsqueda y de cómo se registra. Un nodo de HiGHS, por sí solo, no permite identificar qué cortes, heurísticas o técnicas de preprocesamiento utilizó.
 
 ## 4.2 Cómo se obtiene y se prueba el mínimo
